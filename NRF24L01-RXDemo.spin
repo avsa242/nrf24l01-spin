@@ -5,7 +5,7 @@
         * Will display data from all 6 data pipes
     Author:         Jesse Burt
     Started:        Nov 23, 2019
-    Updated:        Jun 2, 2026
+    Updated:        Dec 14, 2026
     Copyright (c) 2026 - See end of file for terms of use.
 ----------------------------------------------------------------------------------------------------
 }
@@ -30,18 +30,15 @@ OBJ
 VAR
 
     byte _payload[32]
-    byte _payld_len
     byte _syncwd[5]
 
 
-PUB main() | payld_cnt, recv_pipe, pipe_nr
+PUB main() | payld_cnt, recv_pipe, pipe_nr, rxlen
 
     setup()                                     ' start serial term. and nRF24
 
 ' -- User-modifiable settings (NOTE: These settings _must_ match the transmit side) }
     radio.channel(CHANNEL)
-
-    _payld_len := 8                             ' 1..32
 
     { set syncword (note: order in string() is LSB, ..., MSB) }
     radio.set_pipe_nr(0)
@@ -57,10 +54,8 @@ PUB main() | payld_cnt, recv_pipe, pipe_nr
 '    radio.preset_rx2m_noaa()                    ' 2Mbps, No Auto-Ack
 ' --
 
-    { set all pipes to the same payload length }
-    repeat pipe_nr from 0 to 5
-        radio.set_pipe_nr(pipe_nr)
-        radio.payld_len(_payld_len)
+    radio.dyn_payld_len_ena(%111111)
+    radio.payld_len_cfg(radio.PKTLEN_VAR)
 
     ser.clear()
     ser.pos_xy(0, 0)
@@ -78,19 +73,21 @@ PUB main() | payld_cnt, recv_pipe, pipe_nr
 
         { check which pipe the data was received in and retrieve the payload into local buffer }
         recv_pipe := radio.rx_pipe_pending()
+        rxlen := radio.fifo_rx_bytes()
+        radio.set_pipe_nr(recv_pipe)
         radio.syncwd(@_syncwd)
-        radio.rx_payld(_payld_len, @_payload)
+        radio.rx_payld(rxlen, @_payload)
         payld_cnt++
 
         { display payload received through each pipe number on a separate line }
         ser.pos_xy(0, 5 + (recv_pipe * 4))
         ser.printf(@"Received packet on pipe %d ", recv_pipe)
-        ser.printf(@"(%02.2x:%02.2x:%02.2x:%02.2x:%02.2x)\n\r",_syncwd[4], ...
+        ser.printf(@"(%02.2x:%02.2x:%02.2x:%02.2x:%02.2x)\n\r", _syncwd[4], ...
                                                                 _syncwd[3], ...
                                                                 _syncwd[2], ...
                                                                 _syncwd[1], ...
                                                                 _syncwd[0])
-        ser.hexdump(@_payload, 0, 4, _payld_len, _payld_len)
+        ser.hexdump(@_payload+1, 0, 4, _payload[0], _payload[0] <# 16)
 
         { clear interrupt and receive buffer for next loop }
         radio.int_clear(radio.INT_PAYLD_RDY)

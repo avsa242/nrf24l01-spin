@@ -30,7 +30,6 @@ OBJ
 VAR
 
     byte _payload[32]
-    byte _payld_len
     byte _syncwd[5]
 
 
@@ -53,15 +52,14 @@ PUB main() | payld_cnt, max_retrans, pkts_retrans, lost_pkts
 
     radio.tx_pwr(0)                             ' -18, -12, -6, 0 (dBm)
 
-    _payld_len := 8                             ' 1..32
-
     { set syncword (note: order in string() is LSB, ..., MSB) }
     radio.set_syncwd(string($e7, $e7, $e7, $e7, $e7))
 
 ' --
 
     radio.set_pipe_nr(0)
-    radio.payld_len(_payld_len)
+    radio.dyn_payld_len_ena(%111111)
+    radio.payld_len_cfg(radio.PKTLEN_VAR)
     radio.syncwd(@_syncwd)
 
     ser.clear()
@@ -70,7 +68,8 @@ PUB main() | payld_cnt, max_retrans, pkts_retrans, lost_pkts
 
     repeat
         { payload to transmit }
-        str.sprintf1(@_payload, @"TEST%04.4d", payld_cnt++)
+        str.sprintf1(@_payload+1, @"TEST%04.4d", payld_cnt++)
+        _payload[0] := strsize(@_payload+1)     ' set payload length
 
         { collect and display some packet statistics }
         max_retrans := radio.max_retrans_reached()
@@ -86,8 +85,8 @@ PUB main() | payld_cnt, max_retrans, pkts_retrans, lost_pkts
         ser.pos_xy(0, 6)
         ser.printf(@"Transmitting packet (to %02.2x:%02.2x:%02.2x:%02.2x:%02.2x)\n\r", ...
                         _syncwd[4], _syncwd[3], _syncwd[2], _syncwd[1], _syncwd[0])
-        ser.hexdump(@_payload, 0, 4, _payld_len, 16 <# _payld_len)
-        radio.tx_payld(_payld_len, @_payload)
+        ser.hexdump(@_payload+1, 0, 4, _payload[0], 16 <# _payload[0])
+        radio.tx_payld(_payload[0]+1, @_payload)
 
         { check for transmission error limits and clear them so transmission can continue }
         if (max_retrans)
